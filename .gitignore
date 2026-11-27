@@ -1,0 +1,7 @@
+.env
+out/
+data/
+gods-eye-view/
+OpenJarvis/
+__pycache__/
+*.log
