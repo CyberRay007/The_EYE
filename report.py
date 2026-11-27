@@ -9,10 +9,13 @@ out/reports/<lat>_<lon>.md. Every report is a DRAFT for human review.
 
 import argparse
 import csv
+import re
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+
+from review import latest
 
 HERE = Path(__file__).parent
 JARVIS = HERE / "OpenJarvis" / ".venv" / ("Scripts/jarvis.exe" if sys.platform == "win32" else "bin/jarvis")
@@ -81,13 +84,20 @@ def warnings(text):
     return [b for b in BANNED if b in low]
 
 
-def header(row, chips, warn):
+def status_line(review):
+    """The report's review line; rewritten in place when a review changes."""
+    if not review:
+        return "Review status: **unreviewed draft**. Not for publication until a human reviewer signs off."
+    return f"Review status: **{review['status']}** ({review['time_utc']}): {review['note']}"
+
+
+def header(row, chips, warn, review=None):
     note = f"**Reviewer warning:** model used banned wording: {', '.join(warn)}. Fix before any use.\n\n" if warn else ""
     imgs = "\n".join(f"![{c.stem}](../chips/{c.parent.name}/{c.name})" for c in chips)
     # Summary and Evidence come straight from the data: the 7B model miscopied numbers.
     evidence = "\n".join(f"- {line.replace(' (not visible to you)', '')}" for line in facts(row, chips).splitlines())
     return (f"# DRAFT flag {row['lat']}, {row['lon']}\n\n"
-            f"Status: **unreviewed draft**. Not for publication until a human reviewer signs off.\n"
+            f"{status_line(review)}\n"
             f"Generated {date.today()}. Summary and Evidence are written by code from the data; "
             f"Other explanations is written by a local model.\n\n"
             f"{note}{imgs}\n\n"
@@ -112,12 +122,17 @@ def main():
     with open(flags_csv, encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["kind"] == a.kind][: a.top]
 
+    reviews = latest()
     out_dir = HERE / "out" / "reports"
     out_dir.mkdir(parents=True, exist_ok=True)
     for row in rows:
         key = f"{float(row['lat']):.5f}_{float(row['lon']):.5f}"
-        if (out_dir / f"{key}.md").exists():  # resume; delete out/reports to regenerate
-            print(f"{key}: exists, skipped")
+        path = out_dir / f"{key}.md"
+        if path.exists():  # resume; delete out/reports to regenerate. Only the review line is refreshed.
+            text = path.read_text(encoding="utf-8")
+            text = re.sub(r"^(Review )?[Ss]tatus: .*$", status_line(reviews.get(key)), text, count=1, flags=re.M)
+            path.write_text(text, encoding="utf-8")
+            print(f"{key}: exists, review status refreshed")
             continue
         chips = sorted((HERE / "out" / "chips" / key).glob("*.png"))
         prompt = f"{RULES}\n\nFlag facts:\n{facts(row, chips)}"
@@ -135,7 +150,7 @@ def main():
             continue
         body = res.stdout.strip()
         warn = warnings(body)
-        (out_dir / f"{key}.md").write_text(header(row, chips, warn) + body + "\n" + FIELD_CHECKS, encoding="utf-8")
+        path.write_text(header(row, chips, warn, reviews.get(key)) + body + "\n" + FIELD_CHECKS, encoding="utf-8")
         print(f"{key}: written ({len(chips)} chips){' WARN ' + ','.join(warn) if warn else ''}")
 
 

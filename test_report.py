@@ -1,6 +1,13 @@
 import unittest
 
-from report import facts, header, warnings
+from report import facts, header, status_line, warnings
+
+
+class StatusLineTest(unittest.TestCase):
+    def test_unreviewed_and_reviewed(self):
+        self.assertIn("unreviewed draft", status_line(None))
+        line = status_line({"status": "rejected", "time_utc": "2026-01-01T00:00:00Z", "note": "legal flow station"})
+        self.assertEqual(line, "Review status: **rejected** (2026-01-01T00:00:00Z): legal flow station")
 
 
 class FactsTest(unittest.TestCase):

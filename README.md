@@ -37,6 +37,7 @@ flags.py      NASA FIRMS fire detections  ->  ~1 km sites, labelled
 chips.py      before/after satellite images per site
                 30 m NASA HLS (keyless) + optional 10 m Copernicus Sentinel-2
 report.py     one-page draft report per site (local model, nothing sent to a cloud)
+review.py     human review decisions per site, shown in each report
 ```
 
 | Label | Meaning |
@@ -90,8 +91,16 @@ OpenJarvis for reports.
 python flags.py --area 5.0,4.2,7.6,6.5   # west,south,east,north; or --area world
 python chips.py --top 10                  # images for the top 10 recurring sites
 python report.py --top 10                 # draft reports
-python -m unittest test_flags test_chips test_report
+python review.py <lat_lon> rejected "legal flow station"   # record a human decision
+python review.py --list
+python -m unittest test_flags test_chips test_report test_review
 ```
+
+Review statuses: `unreviewed`, `rejected`, `needs_field_check`,
+`field_verified_likely`, `field_verified_not`. Decisions are appended to
+`data/reviews.csv` (git-ignored, because it holds locations). Running
+`report.py` again updates the review line in existing reports without
+calling the model.
 
 Outputs go to `out/` (git-ignored): `flags-<date>.csv`, `chips/<lat>_<lon>/`
 and `reports/<lat>_<lon>.md`.
