@@ -82,8 +82,13 @@ def main():
         if c["lat"] is not None and is_oil_gas(tags):
             sites.append({"lat": c["lat"], "lon": c["lon"],
                           "tags": {k: tags[k] for k in ("name", "industrial", "man_made", "product", "operator") if k in tags}})
-    FACILITIES.write_text(json.dumps({"area": area, "sites": sites}), encoding="utf-8")
-    print(f"{len(sites)} oil/gas facilities -> {FACILITIES}")
+    # Wells: for the map only; flags.py reads "sites" and does not treat wells as legal heat.
+    wells = [{"lat": (el.get("center") or el)["lat"], "lon": (el.get("center") or el)["lon"],
+              "name": el.get("tags", {}).get("name", "")}
+             for el in fetch(area, f'[out:json][timeout:170];nwr["man_made"~"petroleum_well|oil_well"]'
+                                   f'({s},{w},{n},{e});out tags center;')]
+    FACILITIES.write_text(json.dumps({"area": area, "sites": sites, "wells": wells}), encoding="utf-8")
+    print(f"{len(sites)} oil/gas facilities, {len(wells)} wells -> {FACILITIES}")
 
 
 if __name__ == "__main__":

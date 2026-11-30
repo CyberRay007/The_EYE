@@ -1,0 +1,76 @@
+"""Write out/map.html: flags, oil/gas facilities, wells and pipelines on one map.
+
+Usage: python map.py   then open out/map.html in a browser.
+
+Local only: it holds flag locations, so never publish it. Loads Leaflet from
+unpkg and background tiles from OpenStreetMap; the data stays in the file.
+"""
+
+import csv
+import json
+from pathlib import Path
+
+HERE = Path(__file__).parent
+OUT = HERE / "out" / "map.html"
+COLOURS = {"recurring": "#d62728", "persistent": "#ff7f0e", "one_off": "#e6c229",
+           "known_flare": "#9467bd", "known_facility": "#1f77b4"}
+
+PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Oju map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>html,body,#map{height:100%;margin:0} .legend{background:#fff;padding:6px 8px;font:13px sans-serif;line-height:18px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:6px;margin-right:6px;vertical-align:middle}</style>
+</head><body><div id="map"></div><script>
+const D = __DATA__;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const map = L.map("map");
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
+const pipes = L.layerGroup(D.pipelines.map(c => L.polyline(c, {color: "#555", weight: 1.5, opacity: 0.7})));
+const facs = L.layerGroup(D.facilities.map(f => L.marker([f.lat, f.lon]).bindPopup(
+  "<b>" + esc(f.tags.name || "(unnamed facility)") + "</b><br>" + esc(f.tags.industrial || f.tags.man_made || "") +
+  " " + esc(f.tags.product || "") + "<br>" + esc(f.tags.operator || ""))));
+const wells = L.layerGroup(D.wells.map(w => L.circleMarker([w.lat, w.lon], {radius: 4, color: "#000", weight: 1,
+  fillColor: "#000", fillOpacity: 0.8}).bindPopup("Well: " + esc(w.name || "(unnamed)"))));
+const flags = L.layerGroup(D.flags.map(f => L.circleMarker([f.lat, f.lon], {radius: f.kind === "recurring" ? 8 : 5,
+  color: D.colours[f.kind], fillColor: D.colours[f.kind], fillOpacity: 0.8}).bindPopup(
+  "<b>" + esc(f.kind) + "</b> " + esc(f.lat) + ", " + esc(f.lon) + "<br>" + esc(f.label) +
+  "<br>" + esc(f.detections) + " detections on " + esc(f.days_seen) + " days; pipeline " + esc(f.pipeline_km) + " km" +
+  (f.report ? '<br><a href="' + esc(f.report) + '">open draft report</a>' : ""))));
+[pipes, facs, wells, flags].forEach(g => g.addTo(map));
+L.control.layers(null, {"Flags": flags, "Oil/gas facilities": facs, "Wells": wells, "Pipelines": pipes}).addTo(map);
+const legend = L.control({position: "bottomright"});
+legend.onAdd = () => { const d = L.DomUtil.create("div", "legend");
+  d.innerHTML = Object.entries(D.colours).map(([k, c]) => '<i style="background:' + c + '"></i>' + k).join("<br>") +
+    '<br><i style="background:#000"></i>well<br>blue pin = facility<br><span style="color:#555">grey line = pipeline</span>';
+  return d; };
+legend.addTo(map);
+const pts = D.flags.map(f => [f.lat, f.lon]);
+pts.length ? map.fitBounds(pts, {padding: [30, 30]}) : map.setView([5.0, 6.5], 8);
+</script></body></html>"""
+
+
+def main():
+    flags_csv = max((HERE / "out").glob("flags-*.csv"), default=None)
+    flags = []
+    if flags_csv:
+        with open(flags_csv, encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                key = f"{float(r['lat']):.5f}_{float(r['lon']):.5f}"
+                r["report"] = f"reports/{key}.md" if (HERE / "out" / "reports" / f"{key}.md").exists() else ""
+                flags.append(r)
+    fac_path, pipe_path = HERE / "data" / "facilities.json", HERE / "data" / "pipelines.json"
+    fac = json.loads(fac_path.read_text(encoding="utf-8")) if fac_path.exists() else {}
+    pipes = json.loads(pipe_path.read_text(encoding="utf-8"))["lines"] if pipe_path.exists() else []
+    data = {"flags": flags, "facilities": fac.get("sites", []), "wells": fac.get("wells", []),
+            "pipelines": [p["coords"] for p in pipes], "colours": COLOURS}
+    OUT.parent.mkdir(exist_ok=True)
+    # "</" escaped so OSM names can never close the <script> tag
+    OUT.write_text(PAGE.replace("__DATA__", json.dumps(data).replace("</", "<\\/")), encoding="utf-8")
+    print(f"{len(flags)} flags, {len(data['facilities'])} facilities, {len(data['wells'])} wells, "
+          f"{len(pipes)} pipelines -> {OUT}")
+
+
+if __name__ == "__main__":
+    main()
