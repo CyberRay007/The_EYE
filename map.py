@@ -10,6 +10,25 @@ data stays in the file.
 import csv
 import json
 from pathlib import Path
+from xml.sax.saxutils import escape
+
+KML_OUT = Path(__file__).parent / "out" / "flags.kml"  # for Google Earth web: Projects > Open > Import KML file
+
+
+def kml(flags, colours):
+    """KML placemarks for flags, one style per kind (KML colours are aabbggrr)."""
+    styles = "".join(
+        f'<Style id="{k}"><IconStyle><color>ff{c[5:7]}{c[3:5]}{c[1:3]}</color><scale>{1.2 if k == "recurring" else 0.8}'
+        f'</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/shaded_dot.png</href></Icon></IconStyle></Style>'
+        for k, c in colours.items())
+    marks = "".join(
+        f'<Placemark><name>{escape(f["kind"])}</name><styleUrl>#{escape(f["kind"])}</styleUrl>'
+        f'<description>{escape(f["label"])}; {escape(str(f["detections"]))} detections on {escape(str(f["days_seen"]))} days; '
+        f'pipeline {escape(str(f.get("pipeline_km", "")))} km. Unreviewed lead, not a finding.</description>'
+        f'<Point><coordinates>{float(f["lon"])},{float(f["lat"])},0</coordinates></Point></Placemark>'
+        for f in flags)
+    return ('<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
+            f'<name>Oju flags (unreviewed)</name>{styles}{marks}</Document></kml>')
 
 HERE = Path(__file__).parent
 OUT = HERE / "out" / "map.html"
@@ -77,6 +96,7 @@ def main():
     OUT.parent.mkdir(exist_ok=True)
     # "</" escaped so OSM names can never close the <script> tag
     OUT.write_text(PAGE.replace("__DATA__", json.dumps(data).replace("</", "<\\/")), encoding="utf-8")
+    KML_OUT.write_text(kml(flags, COLOURS), encoding="utf-8")
     print(f"{len(flags)} flags, {len(data['facilities'])} facilities, {len(data['wells'])} wells, "
           f"{len(pipes)} pipelines -> {OUT}")
 
