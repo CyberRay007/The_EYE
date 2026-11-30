@@ -33,9 +33,11 @@ flags.py      NASA FIRMS fire detections  ->  ~1 km sites, labelled
                                                known_flare / persistent /
                                                recurring / one_off
               + EOG known flare sites         (legal flares filtered out)
+              + OpenStreetMap oil/gas facilities (refineries, terminals, gas plants)
               + OpenStreetMap pipelines       (distance to nearest pipeline)
 chips.py      before/after satellite images per site
                 30 m NASA HLS (keyless) + optional 10 m Copernicus Sentinel-2
+                + optional Sentinel-1 radar (sees through cloud)
 report.py     one-page draft report per site (local model, nothing sent to a cloud)
 review.py     human review decisions per site, shown in each report
 ```
@@ -94,6 +96,7 @@ python chips.py --top 10                  # images for the top 10 recurring site
 python report.py --top 10                 # draft reports
 python review.py <lat_lon> rejected "legal flow station"   # record a human decision
 python review.py --list
+python review.py --summary                # field hit rate: likely / (likely + not)
 python -m unittest test_flags test_chips test_report test_review
 ```
 
