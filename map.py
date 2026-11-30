@@ -41,7 +41,12 @@ const flags = L.layerGroup(D.flags.map(f => L.circleMarker([f.lat, f.lon], {radi
   color: D.colours[f.kind], fillColor: D.colours[f.kind], fillOpacity: 0.8}).bindPopup(
   "<b>" + esc(f.kind) + "</b> " + esc(f.lat) + ", " + esc(f.lon) + "<br>" + esc(f.label) +
   "<br>" + esc(f.detections) + " detections on " + esc(f.days_seen) + " days; pipeline " + esc(f.pipeline_km) + " km" +
-  (f.report ? '<br><a href="' + esc(f.report) + '">open draft report</a>' : ""))));
+  (f.report ? '<br><a href="' + esc(f.report) + '">open draft report</a>' : "") +
+  // Opens Google's own viewer; Google's terms forbid loading its tiles into this map.
+  '<br><a target="_blank" href="https://www.google.com/maps/@?api=1&map_action=map&basemap=satellite&zoom=18&center=' +
+  encodeURIComponent(f.lat + "," + f.lon) + '">Google Maps satellite</a> · ' +
+  '<a target="_blank" href="https://earth.google.com/web/@' + encodeURIComponent(f.lat + "," + f.lon) +
+  ',50a,1500d,35y,0h,0t,0r">Google Earth</a>')));
 [pipes, facs, wells, flags].forEach(g => g.addTo(map));
 L.control.layers({"Satellite (Esri)": satellite, "Streets (CARTO)": streets}, {"Flags": flags, "Oil/gas facilities": facs, "Wells": wells, "Pipelines": pipes}).addTo(map);
 const legend = L.control({position: "bottomright"});

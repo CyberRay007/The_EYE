@@ -21,6 +21,7 @@ class FactsTest(unittest.TestCase):
         self.assertNotIn("OpenStreetMap", facts({**row, "pipeline_km": "no data"}, []))
         self.assertIn("within 2 km of an oil/gas facility", facts({**row, "kind": "known_facility"}, []))
         self.assertIn("- 4 of 4 detections were at night", header(row, [], []))
+        self.assertIn("center=5.7,6.4)", header(row, [], []))  # Google Maps link points at the flag
 
 
 class WarningsTest(unittest.TestCase):

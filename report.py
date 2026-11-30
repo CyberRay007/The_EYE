@@ -97,7 +97,10 @@ def header(row, chips, warn, review=None):
     imgs = "\n".join(f"![{c.stem}](../chips/{c.parent.name}/{c.name})" for c in chips)
     # Summary and Evidence come straight from the data: the 7B model miscopied numbers.
     evidence = "\n".join(f"- {line.replace(' (not visible to you)', '')}" for line in facts(row, chips).splitlines())
-    return (f"# DRAFT flag {row['lat']}, {row['lon']}\n\n"
+    google = (f"Sharper imagery: [Google Maps satellite](https://www.google.com/maps/@?api=1&map_action=map"
+              f"&basemap=satellite&zoom=18&center={row['lat']},{row['lon']}) · "
+              f"[Google Earth](https://earth.google.com/web/@{row['lat']},{row['lon']},50a,1500d,35y,0h,0t,0r)\n\n")
+    return (f"# DRAFT flag {row['lat']}, {row['lon']}\n\n" + google +
             f"{status_line(review)}\n"
             f"Generated {date.today()}. Summary and Evidence are written by code from the data; "
             f"Other explanations is written by a local model.\n\n"
@@ -132,6 +135,9 @@ def main():
         if path.exists():  # resume; delete out/reports to regenerate. Only the review line is refreshed.
             text = path.read_text(encoding="utf-8")
             text = re.sub(r"^(Review )?[Ss]tatus: .*$", status_line(reviews.get(key)), text, count=1, flags=re.M)
+            if "Sharper imagery:" not in text:  # reports written before the Google links existed
+                title_and_links = "\n\n".join(header(row, [], []).split("\n\n")[:2])
+                text = title_and_links + "\n\n" + text.split("\n\n", 1)[1]
             path.write_text(text, encoding="utf-8")
             print(f"{key}: exists, review status refreshed")
             continue
