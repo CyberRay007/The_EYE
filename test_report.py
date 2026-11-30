@@ -19,6 +19,7 @@ class FactsTest(unittest.TestCase):
         self.assertIn("not within 1 km", text)
         self.assertIn("pipeline mapped in OpenStreetMap: 0.4 km", facts({**row, "pipeline_km": "0.4"}, []))
         self.assertNotIn("OpenStreetMap", facts({**row, "pipeline_km": "no data"}, []))
+        self.assertIn("within 2 km of an oil/gas facility", facts({**row, "kind": "known_facility"}, []))
         self.assertIn("- 4 of 4 detections were at night", header(row, [], []))
 
 

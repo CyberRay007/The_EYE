@@ -43,6 +43,7 @@ review.py     human review decisions per site, shown in each report
 | Label | Meaning |
 |---|---|
 | `known_flare` | Within 1 km of a known upstream gas flare site. Likely legal flaring. |
+| `known_facility` | Within 2 km of an oil/gas facility mapped in OpenStreetMap. Likely legal industrial heat. Wells are not counted. |
 | `persistent` | Burned on 4+ of the last 5 days, not on the flare list. |
 | `recurring` | Burned on 2-3 of the last 5 days. Possible refinery; reviewed first. |
 | `one_off` | Burned on 1 day. Likely bush burning or farm clearing. |
@@ -78,8 +79,8 @@ OpenJarvis for reports.
 3. **Known flare sites:** download `annual_flare_site_records.csv` from the
    EOG MYC25Q4 catalog (<https://doi.org/10.5281/zenodo.23091822>) into
    `data/`. Without it, flares are not filtered.
-4. **Pipelines:** run `python pipelines.py --area W,S,E,N` once for your
-   region.
+4. **Pipelines and facilities:** run `python pipelines.py --area W,S,E,N`
+   once for your region.
 5. **Reports (optional):** install [Ollama](https://ollama.com) and pull a
    model (`ollama pull qwen2.5:7b`). Clone
    [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) into `OpenJarvis/`

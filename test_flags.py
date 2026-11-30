@@ -45,6 +45,9 @@ class KnownFlareTest(unittest.TestCase):
         ]
         kinds = [f["kind"] for f in mark_known_flares(flags, index)]
         self.assertEqual(kinds, ["recurring", "known_flare"])
+        # Same site as a facility with a 2 km radius: the ~1.2 km flag is now caught too.
+        kinds = [f["kind"] for f in mark_known_flares(flags, index, km=2.0, kind="known_facility")]
+        self.assertEqual(kinds, ["known_facility", "known_facility"])
 
 
 if __name__ == "__main__":

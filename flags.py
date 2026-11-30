@@ -30,9 +30,12 @@ FLARE_SINCE = 2023
 PIPELINES = HERE / "data" / "pipelines.json"  # from pipelines.py (OpenStreetMap, ODbL)
 PIPE_CELL = 0.05  # grid cell for the segment index, about 5.5 km
 PIPE_KM = 5.0  # report distances up to this; beyond is ">5"
+FACILITIES = HERE / "data" / "facilities.json"  # from pipelines.py
+FACILITY_KM = 2.0  # OSM gives one centre point per site; plants span a km or more
 
 LABELS = {
     "known_flare": "likely known upstream gas flare (EOG flare-site list)",
+    "known_facility": "likely heat from a mapped oil/gas facility (OpenStreetMap)",
     "persistent": "likely gas flare or industrial heat (not on EOG list)",
     "recurring": "likely repeated burning (refinery candidate)",
     "one_off": "likely one-off fire (bush burning?)",
@@ -102,7 +105,7 @@ def cluster(rows, days):
 
 
 def sort_key(f):
-    order = {"recurring": 0, "persistent": 1, "one_off": 2, "known_flare": 3}
+    order = {"recurring": 0, "persistent": 1, "one_off": 2, "known_facility": 3, "known_flare": 4}
     return (order[f["kind"]], -f["days_seen"], -f["detections"])
 
 
@@ -117,7 +120,7 @@ def load_flare_sites(path, since=FLARE_SINCE):
     return index
 
 
-def mark_known_flares(flags, index, km=FLARE_KM):
+def mark_known_flares(flags, index, km=FLARE_KM, kind="known_flare"):
     """Relabel flags within `km` of a known flare site as known_flare."""
     reach = math.ceil(km / 111 / CELL_DEG)
     for f in flags:
@@ -128,7 +131,7 @@ def mark_known_flares(flags, index, km=FLARE_KM):
                 for lat, lon in index.get((ci + di, cj + dj), ()):
                     # equirectangular distance is accurate enough at 1 km
                     if 111.2 * math.hypot(lat - f["lat"], (lon - f["lon"]) * coslat) <= km:
-                        f["kind"], f["label"] = "known_flare", LABELS["known_flare"]
+                        f["kind"], f["label"] = kind, LABELS[kind]
     flags.sort(key=sort_key)
     return flags
 
@@ -200,6 +203,12 @@ def main():
     flags = cluster(rows, a.days)
     if FLARE_SITES.exists():
         mark_known_flares(flags, load_flare_sites(FLARE_SITES))
+    if FACILITIES.exists():  # after flares: a fire at a mapped facility is labelled by the facility
+        sites = json.loads(FACILITIES.read_text(encoding="utf-8"))["sites"]
+        index = defaultdict(list)
+        for s in sites:
+            index[(math.floor(s["lat"] / CELL_DEG), math.floor(s["lon"] / CELL_DEG))].append((s["lat"], s["lon"]))
+        mark_known_flares(flags, index, km=FACILITY_KM, kind="known_facility")
     else:
         print(f"warning: {FLARE_SITES} missing, known flares not filtered (see CLAUDE.md)")
     add_nearby(flags)

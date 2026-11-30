@@ -1,4 +1,7 @@
-"""Download OpenStreetMap pipeline routes for an area.
+"""Download OpenStreetMap pipeline routes and oil/gas facilities for an area.
+
+Also writes data/facilities.json (refineries, terminals, gas plants; not wells)
+so flags.py can mark fires at mapped legal facilities.
 
 Usage: python pipelines.py [--area W,S,E,N]   (default: Niger Delta pilot box)
 
@@ -18,6 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 OUT = HERE / "data" / "pipelines.json"
+FACILITIES = HERE / "data" / "facilities.json"  # refineries, terminals, gas plants
 SERVERS = [  # public Overpass instances; tried in order
     "https://overpass-api.de/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
@@ -26,9 +30,23 @@ SERVERS = [  # public Overpass instances; tried in order
 KEEP_TAGS = ("substance", "operator", "name", "location", "usage")
 
 
-def fetch(area):
+def facility_query(s, w, n, e):
+    b = f"({s},{w},{n},{e})"
+    return ('[out:json][timeout:170];('
+            f'nwr["industrial"~"refinery|oil|gas|lng|petroleum|terminal",i]{b};'
+            f'nwr["man_made"="works"]["product"~"oil|gas|petroleum|lng",i]{b};);out tags center;')
+    # Wells left out on purpose: illegal refining clusters near wellheads, and well flares are on the EOG list.
+
+
+def is_oil_gas(tags):
+    """OSM "oil" also matches palm-oil mills and food plants; drop those."""
+    text = f"{tags.get('product', '')} {tags.get('name', '')}".lower()
+    return not any(word in text for word in ("palm", "mill", "food", "indomie"))
+
+
+def fetch(area, query=None):
     w, s, e, n = area
-    query = f'[out:json][timeout:170];way["man_made"="pipeline"]({s},{w},{n},{e});out tags geom;'
+    query = query or f'[out:json][timeout:170];way["man_made"="pipeline"]({s},{w},{n},{e});out tags geom;'
     body = urllib.parse.urlencode({"data": query}).encode()
     errors = []
     for url in SERVERS:
@@ -55,6 +73,17 @@ def main():
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps({"area": area, "lines": lines}), encoding="utf-8")
     print(f"{len(lines)} pipeline ways -> {OUT}")
+
+    w, s, e, n = area
+    sites = []
+    for el in fetch(area, facility_query(s, w, n, e)):
+        tags = el.get("tags", {})
+        c = el.get("center") or {"lat": el.get("lat"), "lon": el.get("lon")}
+        if c["lat"] is not None and is_oil_gas(tags):
+            sites.append({"lat": c["lat"], "lon": c["lon"],
+                          "tags": {k: tags[k] for k in ("name", "industrial", "man_made", "product", "operator") if k in tags}})
+    FACILITIES.write_text(json.dumps({"area": area, "sites": sites}), encoding="utf-8")
+    print(f"{len(sites)} oil/gas facilities -> {FACILITIES}")
 
 
 if __name__ == "__main__":

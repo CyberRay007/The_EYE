@@ -3,6 +3,7 @@
 Usage:
   python review.py <lat_lon> <status> "note"   e.g. python review.py 5.00000_6.00000 rejected "legal flow station"
   python review.py --list                       show the latest status of every reviewed flag
+  python review.py --summary                    counts per status and the field hit rate
 
 Statuses: unreviewed, rejected, needs_field_check, field_verified_likely,
 field_verified_not. Decisions are appended to data/reviews.csv (git-ignored:
@@ -42,7 +43,24 @@ def record(key, status, note, path=REVIEWS):
                     "time_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
 
 
+def summary(reviews):
+    """Counts per status and the field hit rate: likely / (likely + not), None before any field check."""
+    counts = {s: 0 for s in STATUSES}
+    for r in reviews.values():
+        counts[r["status"]] += 1
+    checked = counts["field_verified_likely"] + counts["field_verified_not"]
+    return counts, (counts["field_verified_likely"] / checked if checked else None)
+
+
 def main():
+    if sys.argv[1:] == ["--summary"]:
+        counts, rate = summary(latest())
+        for status, n in counts.items():
+            print(f"{status:24} {n}")
+        checked = counts["field_verified_likely"] + counts["field_verified_not"]
+        print(f"field hit rate: {rate:.0%} of {checked} field-checked" if rate is not None
+              else "field hit rate: none yet (no field checks recorded)")
+        return
     if sys.argv[1:] == ["--list"]:
         for key, r in latest().items():
             print(f"{key}  {r['status']}  {r['time_utc']}  {r['note']}")

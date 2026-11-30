@@ -2,7 +2,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from review import latest, record
+from review import latest, record, summary
+
+
+class SummaryTest(unittest.TestCase):
+    def test_hit_rate(self):
+        reviews = {"a": {"status": "field_verified_likely"}, "b": {"status": "field_verified_not"},
+                   "c": {"status": "field_verified_likely"}, "d": {"status": "rejected"}}
+        counts, rate = summary(reviews)
+        self.assertEqual((counts["rejected"], round(rate, 3)), (1, 0.667))
+        self.assertIsNone(summary({"d": {"status": "rejected"}})[1])
 
 
 class ReviewTest(unittest.TestCase):

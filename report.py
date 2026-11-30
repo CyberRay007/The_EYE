@@ -60,8 +60,9 @@ def facts(row, chips):
         f"{n} fire detections on {row['days_seen']} different days, first {row['first_seen']}, last {row['last_seen']}",
         f"{night} of {n} detections were at night and {n - night} were in daytime",
         f"highest fire radiative power: {row['max_frp']} MW",
-        ("within 1 km of a flare site on the EOG known flare list (2023-2025)" if row["kind"] == "known_flare"
-         else "not within 1 km of any flare site on the EOG known flare list (2023-2025)"),
+        {"known_flare": "within 1 km of a flare site on the EOG known flare list (2023-2025)",
+         "known_facility": "within 2 km of an oil/gas facility mapped in OpenStreetMap (refinery, terminal, gas plant or flow station)",
+         }.get(row["kind"], "not within 1 km of any flare site on the EOG known flare list (2023-2025)"),
     ]
     if int(row.get("nearby_flags") or 0):
         lines.append(f"{row['nearby_flags']} other flagged cell(s) within 1 km: possibly the same site")

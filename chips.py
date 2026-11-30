@@ -34,6 +34,9 @@ CDSE_PROCESS = "https://sh.dataspace.copernicus.eu/process/v1"
 TRUE_COLOUR = """//VERSION=3
 function setup() { return { input: ["B02", "B03", "B04"], output: { bands: 3 } }; }
 function evaluatePixel(s) { return [2.5 * s.B04, 2.5 * s.B03, 2.5 * s.B02]; }"""
+RADAR = """//VERSION=3
+function setup() { return { input: ["VV"], output: { bands: 1 } }; }
+function evaluatePixel(s) { return [(10 * Math.log(s.VV) / Math.LN10 + 25) / 25]; }"""  # VV dB, -25..0 to black..white
 TRY = 3  # least-cloudy-tile passes to probe per window
 
 
@@ -163,19 +166,22 @@ def cdse_token():
         return json.loads(res.read())["access_token"]
 
 
-def cdse_chip(token, lat, lon, start, end):
-    """Sentinel-2 L2A 10 m true-colour PNG, least-cloudy tile in [start, end]."""
+def cdse_chip(token, lat, lon, start, end, radar=False):
+    """10 m PNG in [start, end]: Sentinel-2 true colour (least-cloudy tile), or with
+    radar=True the most recent Sentinel-1 VV backscatter, which sees through cloud."""
+    time = {"from": f"{start}T00:00:00Z", "to": f"{end}T23:59:59Z"}
+    data = ({"type": "sentinel-1-grd", "dataFilter": {"timeRange": time, "acquisitionMode": "IW",
+                                                      "mosaickingOrder": "mostRecent"}} if radar else
+            {"type": "sentinel-2-l2a", "dataFilter": {"timeRange": time, "mosaickingOrder": "leastCC"}})
     req = {
         "input": {
             "bounds": {"properties": {"crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"},
                        "bbox": [lon - HALF_DEG, lat - HALF_DEG, lon + HALF_DEG, lat + HALF_DEG]},
-            "data": [{"type": "sentinel-2-l2a", "dataFilter": {
-                "timeRange": {"from": f"{start}T00:00:00Z", "to": f"{end}T23:59:59Z"},
-                "mosaickingOrder": "leastCC"}}],
+            "data": [data],
         },
         "output": {"width": 512, "height": 512,
                    "responses": [{"identifier": "default", "format": {"type": "image/png"}}]},
-        "evalscript": TRUE_COLOUR,
+        "evalscript": RADAR if radar else TRUE_COLOUR,
     }
     r = urllib.request.Request(CDSE_PROCESS, data=json.dumps(req).encode(), headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json"})
@@ -253,6 +259,14 @@ def main():
                     notes.append(f"{name}10m: ok ({'same day' if lo == hi else 'least cloudy tile'})")
                 except Exception as err:
                     notes.append(f"{name}10m: failed ({err})")
+        if token:  # radar for the recent window only: cloud-proof view of the site now
+            start, end = windows["recent"]
+            try:
+                data = cdse_chip(token, lat, lon, start.isoformat(), end.isoformat(), radar=True)
+                (folder / f"recent_radar_{start}_{end}_S1.png").write_bytes(data)
+                notes.append("radar: ok")
+            except Exception as err:
+                notes.append(f"radar: failed ({err})")
         print(f"{lat:.5f},{lon:.5f}  " + "; ".join(notes))
 
 
