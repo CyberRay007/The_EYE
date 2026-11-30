@@ -3,7 +3,8 @@
 Usage: python map.py   then open out/map.html in a browser.
 
 Local only: it holds flag locations, so never publish it. Loads Leaflet from
-unpkg and background tiles from OpenStreetMap; the data stays in the file.
+unpkg and background tiles from Esri (satellite) or CARTO (streets); the
+data stays in the file.
 """
 
 import csv
@@ -25,8 +26,11 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Oju map</title
 const D = __DATA__;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const map = L.map("map");
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-  {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
+// tile.openstreetmap.org blocks pages opened from disk (no Referer), so use providers that allow it.
+const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  {maxZoom: 19, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics"}).addTo(map);
+const streets = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+  {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors &copy; CARTO"});
 const pipes = L.layerGroup(D.pipelines.map(c => L.polyline(c, {color: "#555", weight: 1.5, opacity: 0.7})));
 const facs = L.layerGroup(D.facilities.map(f => L.marker([f.lat, f.lon]).bindPopup(
   "<b>" + esc(f.tags.name || "(unnamed facility)") + "</b><br>" + esc(f.tags.industrial || f.tags.man_made || "") +
@@ -39,7 +43,7 @@ const flags = L.layerGroup(D.flags.map(f => L.circleMarker([f.lat, f.lon], {radi
   "<br>" + esc(f.detections) + " detections on " + esc(f.days_seen) + " days; pipeline " + esc(f.pipeline_km) + " km" +
   (f.report ? '<br><a href="' + esc(f.report) + '">open draft report</a>' : ""))));
 [pipes, facs, wells, flags].forEach(g => g.addTo(map));
-L.control.layers(null, {"Flags": flags, "Oil/gas facilities": facs, "Wells": wells, "Pipelines": pipes}).addTo(map);
+L.control.layers({"Satellite (Esri)": satellite, "Streets (CARTO)": streets}, {"Flags": flags, "Oil/gas facilities": facs, "Wells": wells, "Pipelines": pipes}).addTo(map);
 const legend = L.control({position: "bottomright"});
 legend.onAdd = () => { const d = L.DomUtil.create("div", "legend");
   d.innerHTML = Object.entries(D.colours).map(([k, c]) => '<i style="background:' + c + '"></i>' + k).join("<br>") +
